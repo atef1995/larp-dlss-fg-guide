@@ -248,20 +248,63 @@ anyway. You pay a disk read now and then, not frame rate.
 keep_graphics_pipelines = off
 ```
 
-## 7. When it crashes with 0x887A0005
+## 7. When it crashes: what to change first
 
-Work down this list and stop as soon as the run outlasts its usual time.
+Almost every `0x887A0005` on a card under 12 GB is memory. Read the last
+`card's own in use NNNN MB of a budget of NNNN MB` line before the crash and do the arithmetic:
 
-1. Shader heap, per section 1. Check what `nv-profile` prints rather than trusting that you set it.
+- **94 percent or more of the budget**: you are out of VRAM. Section 3's table is the fix, in this order:
+  `texture_detail` one level down, then `stream_budget` in steps of about 300 MB, then resolution. Each
+  level of texture detail is worth a lot at distance and costs you a little crispness up close, which is
+  the cheapest trade available.
+- **under 90 percent**: memory is not your problem. Go to the checklist further down.
+
+Three runs on an 8 GB RTX 3070 with the same build, to show what the knobs are worth:
+
+| Run | VRAM peak | Frame time | Result |
+|-----|-----------|------------|--------|
+| 1440p, full texture detail, FG 2x | 7225 of 7080 MB (102%) | 54 ms median | crashed |
+| 1440p, full detail, FG 5x | 7307 of 7125 MB (103%) | up to 149 ms, `preparing` 44 ms | crashed, 7 fps dips |
+| 1080p, FG 2x, budget 2000 MB | 4968 of 7250 MB (69%) | 42 ms median | survived, textures popped early |
+
+That middle row is the one people fall into: raising the multiplier looks free in the menu and it is not.
+Every step above 2x costs another full-size present buffer, and on 8 GB they are the difference between
+93 and 103 percent.
+
+### The crash checklist
+
+Stop at the first line that fixes the run; changing two things at once wastes the run.
+
+1. **Shader heap**, per section 1. Check what `nv-profile` prints rather than trusting that you set it.
 2. `set LARP_D3D12_DRED=1` and reproduce. It changes nothing about the crash, but the report then names
    the command and the faulting address. If it says no list was in flight and no page fault, the device
    died outside the layer's command lists, which points at capacity or the driver rather than at a
    particular draw.
-3. Read the last `card's own in use ... of a budget of ...` line. Above about 95 percent, that is your
-   answer, and the fix is `stream_budget`, `texture_detail` or resolution.
-4. Search the log for `commit headroom`. Low headroom means the page file from section 1.
-5. `set LARP_BYTE_VIEWS=0`, and if that does not do it, `set LARP_SHADER_REPLACE=0`. One at a time. The
-   first switch that makes the removal stop is the suspect.
+3. **Read the VRAM line** as above, and act on section 3.
+4. Search the log for `commit headroom`. Low headroom means the page file from section 1, not VRAM.
+5. `set LARP_BYTE_VIEWS=0`, and if that does not do it, `set LARP_SHADER_REPLACE=0`. One at a time.
+6. If it still dies below 90 percent VRAM, remove any frame generation you added. The unlocker and
+   Streamline hook a card that NVIDIA does not officially support for it, so that is the next suspect,
+   and section 5's revert script takes it back out cleanly.
+
+### The other symptoms, and what they actually mean
+
+Hiccups and frame drops get blamed on the translator far more often than they deserve. These four lines
+tell you which of the three causes you have, and none of them is fixed by a faster shader cache:
+
+| Log line | What it means | What to change |
+|----------|---------------|----------------|
+| `card's own in use ... ` at 94 percent or more, and `the card about 45% busy` on the worst frames | the card is idle while the title evicts and re-fetches textures | `texture_detail` down, `stream_budget` down |
+| `Reflex: ... sleeps before a game tick ... 30 ms on average` | the card is 30 ms behind, so the driver is deliberately holding the game back | settings, not Reflex |
+| `dlfgPresent ... Frame rate over 100.00ms, reseting frame timer` | the native frame time is too slow for the generator to build on | FG down to 2x or off. Frame generation cannot raise a slow base rate |
+| `preparing` above about 20 ms while busy stays under 70 percent | per-frame cost is spent on memory management, not on drawing | the same VRAM fixes |
+| `WARN resident graphics pipelines ... commit headroom is low` | system RAM and page file, not VRAM | section 1, and `keep_graphics_pipelines = off` |
+| `frame generation by DLSS not there: ... 0xbad00001` | the layer is still on the default path, or Streamline's files are missing | section 5, or use MVFG |
+
+The pattern behind most of these: when the card is genuinely busy at 90 to 100 percent and slow, only
+resolution, texture detail and the stream budget move the number. When it is slow at 45 percent busy,
+something is waiting on memory, and the same three settings are still the answer, just for a different
+reason. Frame generation moves neither.
 
 ## 8. Things that waste your time
 
@@ -278,6 +321,12 @@ Pairing `series-x.cmd` with a 6 to 8 GB card is the same mistake in a different 
 
 Changing four settings between runs and then reporting "it crashed" makes the log useless. One change,
 one run.
+
+Raising the frame generation multiplier to 5x or 6x on an 8 GB card does not raise the frame rate. It
+adds buffers until the budget goes over, and then it dips to single digits and takes the device with it.
+
+Judging a fix by whether it "feels smoother" in one run tells you nothing. Note the VRAM peak and the
+median frame time, and compare the next run against those two numbers.
 
 ## 9. Reading the log
 
