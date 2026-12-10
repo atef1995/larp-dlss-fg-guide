@@ -1,0 +1,8 @@
+# third-party binaries, never committed
+scripts/mfg/*.dll
+scripts/streamline/
+*.zip
+
+# Windows noise
+Thumbs.db
+desktop.ini
