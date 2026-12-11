@@ -6,6 +6,9 @@ here as that card's numbers and the advice as general.
 
 Everything below is a switch the layer already has. No patches, no mods, no guessing at values.
 
+For a card-by-card table of the values to copy (4 GB to 16 GB and up), see `HARDWARE-SETTINGS.md`
+next to this file. This one explains why; that one says what to set.
+
 Paths are relative to your Larp folder:
 
 ```
@@ -91,16 +94,21 @@ Find the row nearest your card and move one step at a time from there.
 
 | VRAM | Output | `stream_budget` | `texture_detail` | What to expect |
 |------|--------|-----------------|------------------|----------------|
-| 6 GB | 1080p | 1800 to 2000 | 1 level down | Textures pop in below about 2000 |
-| 8 GB | 1080p | 2000 to 2500 | 1 level down | Safe range for 8 GB at any resolution |
-| 8 GB | 1440p | 2500 | default | Looks best, runs closest to the ceiling |
+| 6 GB | 1080p | 2000 to 3000 | 1 level down | Textures pop in below about 2000 |
+| 8 GB | 1080p | 3000 | 1 level down | Safe range for 8 GB at any resolution |
+| 8 GB | 1440p | 3000 | 1 level down, 2 if the log peaks over 95% | Looks best, runs closest to the ceiling |
 | 12 GB | 1440p | default (3977) | default | What Series S is actually designed for |
 | 16 GB and up | 1440p or 4K | default | default | Only here is `keep_graphics_pipelines` worth turning on |
 
 The two ways to get this wrong pull in opposite directions. Set `stream_budget` too low and the game
-stops loading textures until you are nearly on top of them, so the road appears late while you drive.
-Set it too high and VRAM sits at 95 to 99 percent, the card stays pegged, and the run eventually ends
-with `0x887A0005 device removed`.
+stops loading textures until you are nearly on top of them, so the road appears late while you drive: on
+a 3070 at 1440p with a budget of 2500 the log recorded nine million refused loads a minute, with the pool
+pinned at its ceiling. Set it too high and VRAM sits at 95 to 99 percent, the card stays pegged, and the
+run eventually ends with `0x887A0005 device removed`.
+
+That sets the order of the fixes: `texture_detail` first (fewer bytes per texture and no refusals),
+resolution second (the biggest buffer saving for the least work), and `stream_budget` last. Never use a
+budget below 2000 on a 4 or 6 GB card, or 3000 on 8 GB at 1440p.
 
 Resolution is the cheapest VRAM you can buy. At 1440p on an 8 GB card the working set is already past
 6 GB before a single texture streams in, which is why my first attempts crashed with nothing else
@@ -110,7 +118,7 @@ In `options.ini`:
 
 ```ini
 frame_rate = 60
-stream_budget = 2500
+stream_budget = 3000
 ```
 
 In `data\<title-id>\settings.ini`:
@@ -118,7 +126,8 @@ In `data\<title-id>\settings.ini`:
 ```ini
 resolution = 2560x1440
 upscaler = dlss
-texture_detail = default
+upscaler_mode = performance
+texture_detail = 1 level down
 ```
 
 ## 4. Frame generation: what your card can actually do
@@ -254,9 +263,8 @@ Almost every `0x887A0005` on a card under 12 GB is memory. Read the last
 `card's own in use NNNN MB of a budget of NNNN MB` line before the crash and do the arithmetic:
 
 - **94 percent or more of the budget**: you are out of VRAM. Section 3's table is the fix, in this order:
-  `texture_detail` one level down, then `stream_budget` in steps of about 300 MB, then resolution. Each
-  level of texture detail is worth a lot at distance and costs you a little crispness up close, which is
-  the cheapest trade available.
+  `texture_detail` one level down, then resolution one step, then `stream_budget` - and never below the
+  floor in section 3, because a starved budget trades a crash for a texture pop and a refusal storm.
 - **under 90 percent**: memory is not your problem. Go to the checklist further down.
 
 Three runs on an 8 GB RTX 3070 with the same build, to show what the knobs are worth:
@@ -343,6 +351,7 @@ while the game is running you will see a small file and assume nothing happened.
 | `slfg: Streamline backend asked for` | The backend from section 5 is active |
 | `slfg: DLSS Frame Generation switched on=true ... result="ok"` | DLSS-G created an instance |
 | `frame generation by DLSS not there: ... 0xbad00001` | Still on the default path, or Streamline's files are missing |
+| `streamed memory: NNNN refusals of NNNN MB in all ...` | the title asking for more than the stream budget allows; millions a minute means the budget is starving the world |
 | `WARN resident graphics pipelines ... commit headroom is low` | Page file too small, or keep-graphics-pipelines still on |
 | `ERROR host GPU device removed ... 0x887A0005` | See section 7 |
 
