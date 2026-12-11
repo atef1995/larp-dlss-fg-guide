@@ -37,8 +37,14 @@ draws, per run, four panels and a summary:
 
 It needs Python 3 and nothing else (the SVG is written by hand, no libraries). Double-click
 `scripts\Plot-Runs.cmd` after a session, or run `python scripts\plot-runs.py` from the Larp folder. The
-result is `runs\index.html`: every run, newest first, with its settings and medians side by side, which
-is the fastest way to see whether a change helped.
+result is `runs\index.html`: every run, newest first, with its medians and 1% low side by side, which is
+the fastest way to see whether a change helped.
+
+Each run folder also gets a copy of `options.ini`, `controls.ini` and every `data\*\settings.ini` as they
+were for that session, so an old run can be reproduced or compared exactly, plus `summary.txt` with the
+whole configuration and the numbers, and `samples.csv` for a spreadsheet. The 1% and 0.1% lows are means
+of the worst five-second samples, which is what the log gives: treat them as a picture of the bad
+stretches rather than a per-frame benchmark.
 
 It archives when it runs, so a session you never plot is lost. To keep every run automatically, add this
 to `launch.ps1` just after the `$env:` lines and before the game starts:

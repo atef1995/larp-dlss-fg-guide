@@ -116,6 +116,15 @@ def stats(run):
         return {}
     fps = sorted(x["fps"] for x in f)
     ms = sorted(x["ms"] for x in f)
+
+    def low_fps(fraction):
+        # The samples are 5 s averages, so this is the mean of the worst
+        # (fraction) of them: a snapshot of the bad stretches, not the
+        # worst (fraction) of individual frames. Never fewer than three.
+        take = max(3, int(round(len(ms) * fraction)))
+        take = min(take, len(ms))
+        return sum(1000.0 / m for m in ms[-take:]) / take, take
+
     out = {
         "samples": len(run["frames"]),
         "gameplay": len(f),
@@ -125,6 +134,11 @@ def stats(run):
         "fps_max": fps[-1],
         "ms_med": ms[len(ms) // 2],
         "ms_p99": ms[min(len(ms) - 1, int(len(ms) * 0.99))],
+        "fps_1pct_low": low_fps(0.01)[0],
+        "fps_1pct_n": low_fps(0.01)[1],
+        "fps_01pct_low": low_fps(0.001)[0],
+        "fps_01pct_n": low_fps(0.001)[1],
+        "worst_window": 1000.0 / ms[-1],
         "gpu_med": sorted(x["gpu"] for x in f)[len(f) // 2],
         "prep_med": sorted(x["prep"] for x in f)[len(f) // 2],
         "draws_med": sorted(x["draws"] for x in f)[len(f) // 2],
@@ -251,10 +265,18 @@ def summary(run):
     lines = [f"run {run['name']}", ""]
     for k in sorted(run["settings"]):
         lines.append(f"  {k:34s} {run['settings'][k]}")
+    folder = os.path.join(RUNS, run["name"])
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if name.endswith(".ini"):
+            lines += ["", f"settings in {name} (as they were for this session)"]
+            for k, v in read_ini(os.path.join(folder, name)).items():
+                lines.append(f"  {k:34s} {v}")
     lines += ["", "numbers"]
     if s:
         lines.append(f"  samples            {s['samples']} ({s['gameplay']} in game)")
         lines.append(f"  fps                median {s['fps_med']:.1f}  p5 {s['fps_p5']:.1f}  min {s['fps_min']:.1f}  max {s['fps_max']:.1f}")
+        lines.append(f"  1% low             {s['fps_1pct_low']:.1f} fps   (mean of the worst {s['fps_1pct_n']} five-second samples)")
+        lines.append(f"  0.1% low           {s['fps_01pct_low']:.1f} fps   (mean of the worst {s['fps_01pct_n']})")
         lines.append(f"  frame time         median {s['ms_med']:.1f} ms  p99 {s['ms_p99']:.1f} ms")
         lines.append(f"  on the GPU         median {s['gpu_med']:.1f} ms")
         lines.append(f"  preparing (CPU)    median {s['prep_med']:.1f} ms")
@@ -280,6 +302,42 @@ def digest(path):
     return h.hexdigest()
 
 
+def ini_files():
+    """The files that say how this session was configured, by path."""
+    names = []
+    for leaf in ("options.ini", "controls.ini"):
+        path = os.path.join(ROOT, leaf)
+        if os.path.isfile(path):
+            names.append(path)
+    data = os.path.join(ROOT, "data")
+    if os.path.isdir(data):
+        for name in sorted(os.listdir(data)):
+            path = os.path.join(data, name, "settings.ini")
+            if os.path.isfile(path):
+                names.append(path)
+    return names
+
+
+def keep_settings(dest):
+    """Copy the ini files beside the archived log: settings.ini says how the
+    title was set up, and without it an old run cannot be reproduced."""
+    for src in ini_files():
+        leaf = os.path.relpath(src, ROOT).replace(os.sep, "_")
+        shutil.copy2(src, os.path.join(dest, leaf))
+
+
+def read_ini(path):
+    out = {}
+    with open(path, "rb") as fh:
+        text = fh.read().decode("utf-8-sig", "replace")
+    for line in text.splitlines():
+        line = line.split(";")[0].split("#")[0].strip()
+        if "=" in line and not line.startswith("["):
+            k, v = line.split("=", 1)
+            out[k.strip()] = v.strip()
+    return out
+
+
 def archive_current():
     """Copy logs/play.log under runs/<start>/, once: a log already archived
     (same bytes) is not copied again."""
@@ -292,7 +350,9 @@ def archive_current():
             seen[digest(cand)] = name
     stamp = digest(LOG)
     if stamp in seen:
-        return os.path.join(RUNS, seen[stamp])
+        dest = os.path.join(RUNS, seen[stamp])
+        keep_settings(dest)
+        return dest
     with open(LOG, "rb") as fh:
         head = fh.read(8192).decode("utf-8", "replace")
     start = None
@@ -305,6 +365,7 @@ def archive_current():
     dest = os.path.join(RUNS, start)
     os.makedirs(dest, exist_ok=True)
     shutil.copy2(LOG, os.path.join(dest, "play.log"))
+    keep_settings(dest)
     return dest
 
 
@@ -364,6 +425,7 @@ def main(argv):
             f'<td><a href="{esc(run["name"])}/run.svg">{esc(run["name"])}</a></td>'
             f"<td>{esc(set_)}</td>"
             f'<td>{s.get("fps_med", 0):.1f}</td>'
+            f'<td>{s.get("fps_1pct_low", 0):.1f}</td>'
             f'<td>{s.get("ms_med", 0):.0f}</td>'
             f'<td>{s.get("draws_med", 0):.0f}</td>'
             f'<td>{s.get("vram_pct", 0):.0f}%</td>'
@@ -378,7 +440,7 @@ def main(argv):
             "table{border-collapse:collapse}td,th{padding:6px 12px;border-bottom:1px solid #e5e5e5;text-align:left}"
             "th{color:#666;font-weight:600}</style>"
             "<h2>Runs, newest first</h2>"
-            "<table><tr><th>run</th><th>settings</th><th>fps med</th><th>ms med</th>"
+            "<table><tr><th>run</th><th>settings</th><th>fps med</th><th>1% low</th><th>ms med</th>"
             "<th>draws</th><th>VRAM</th><th>busy</th><th></th></tr>"
             + "".join(rows) + "</table>"
             "<p>Each run's picture is <code>run.svg</code> beside its log.</p>"
