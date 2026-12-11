@@ -24,6 +24,25 @@ Two habits worth keeping:
 - Change one thing per run. I burned an evening on four changes at once and then had no idea which
   one was crashing the game.
 
+## Charts of every run (`scripts/Plot-Runs.cmd`)
+
+The layer keeps no history: `logs\play.log` is rewritten at every start. So the tool in `scripts/`
+copies the current log into `runs\<start>\` (once: a log already archived is not copied again), then
+draws, per run, four panels and a summary:
+
+    frame time over the run, with 60 and 30 fps guides
+    where the frame went: CPU preparing against waiting for the card
+    card memory against its budget, with the 95% line
+    draw calls per frame
+
+It needs Python 3 and nothing else (the SVG is written by hand, no libraries). Double-click
+`scripts\Plot-Runs.cmd` after a session, or run `python scripts\plot-runs.py` from the Larp folder. The
+result is `runs\index.html`: every run, newest first, with its settings and medians side by side, which
+is the fastest way to see whether a change helped.
+
+Remember that it archives on the run of the script, so run it after each session if you want every run
+kept.
+
 ## If you would rather click than type
 
 Most of this guide is written as commands because that is how I work. You can do all of it from the
