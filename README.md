@@ -40,8 +40,20 @@ It needs Python 3 and nothing else (the SVG is written by hand, no libraries). D
 result is `runs\index.html`: every run, newest first, with its settings and medians side by side, which
 is the fastest way to see whether a change helped.
 
-Remember that it archives on the run of the script, so run it after each session if you want every run
-kept.
+It archives when it runs, so a session you never plot is lost. To keep every run automatically, add this
+to `launch.ps1` just after the `$env:` lines and before the game starts:
+
+```powershell
+$archiveTool = Join-Path $here 'tools\plot-runs.py'
+if ((Test-Path -LiteralPath $archiveTool) -and (Test-Path -LiteralPath (Join-Path $here 'logs\play.log'))) {
+    $python = Get-Command python -ErrorAction SilentlyContinue
+    if ($python) { try { & $python.Source $archiveTool --archive-only 2>$null | Out-Null } catch { } }
+}
+```
+
+Then the previous session's log is saved before each new one overwrites it, and the run of the script
+only draws. Each run also gets `samples.csv` (time, fps, frame ms, preparing, waiting on the card, draw
+calls, busy, card memory) if you want to chart it yourself.
 
 ## If you would rather click than type
 

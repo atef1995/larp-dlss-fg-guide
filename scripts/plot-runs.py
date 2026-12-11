@@ -15,7 +15,9 @@ No dependencies: the SVG is written by hand, so any Python 3 runs this.
 
 Usage (from the Larp folder):
     python tools/plot-runs.py            archive the current log, then plot all
-    python tools/plot-runs.py --no-archive   plot what is already archived
+    python tools/plot-runs.py --no-archive      plot what is already archived
+    python tools/plot-runs.py --archive-only    just keep the current log (the
+                                                launcher calls this at start)
 """
 
 import html
@@ -308,6 +310,13 @@ def archive_current():
 
 def main(argv):
     os.makedirs(RUNS, exist_ok=True)
+    if "--archive-only" in argv:
+        if not os.path.isfile(LOG):
+            return
+        made = archive_current()
+        if made:
+            print(f"archived the previous log into {made}")
+        return
     if "--no-archive" not in argv:
         made = archive_current()
         if made:
@@ -333,6 +342,15 @@ def main(argv):
                 fh.write(picture)
         with open(os.path.join(RUNS, name, "summary.txt"), "w", encoding="utf-8") as fh:
             fh.write(summary(run))
+        with open(os.path.join(RUNS, name, "samples.csv"), "w", encoding="utf-8", newline="") as fh:
+            fh.write("time,fps,frame_ms,preparing_ms,gpu_wait_ms,copy_back_ms,draws,busy_pct,vram_mb\n")
+            series = run.get("vram_series", [])
+            for i, x in enumerate(run["frames"]):
+                fh.write(
+                    f"{x['t']},{x['fps']:.1f},{x['ms']:.1f},{x['prep']:.1f},{x['gpu']:.1f},"
+                    f"{x['back']:.1f},{x['draws']:.0f},{x['busy'] if x['busy'] is not None else ''},"
+                    f"{series[i] if i < len(series) else ''}\n"
+                )
         runs.append((run, stats(run)))
         print(f"  {name}: {len(run['frames'])} samples -> run.svg, summary.txt")
 
