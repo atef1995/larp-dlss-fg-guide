@@ -4,6 +4,10 @@ This is the short version: find your card's memory below, copy the block, play. 
 crash triage and the log decoder live in `README.md` next to it; this file assumes that one
 exists and only answers "which values, for my hardware".
 
+Every number marked as measured below comes from a run that is kept and drawn: `scripts/Plot-Runs.cmd` archives
+each session into `runs/<start>/` with its settings, a chart and a CSV, so any claim here can be
+checked against the session it came from.
+
 Three rules first, because they are worth more than every number below:
 
 - **The card's own memory is the whole game.** Not its speed, not its shader count. Every setting here
@@ -86,6 +90,18 @@ Check the result in the log rather than by eye:
 
 If the present median is not clearly below the frame time, generation is not paying and the multiplier
 is only costing memory.
+
+Measured on a 3070 at 1080p with the same settings, two runs back to back:
+
+| Frame generation | fps median | 1% low | card memory peak | card busy |
+|------------------|-----------|--------|------------------|-----------|
+| off | 20.6 | 11.9 | 109% of budget | 96% |
+| 2x | 18.8 | 16.8 | 90% of budget | 89% |
+
+Read that carefully, because it is the opposite of what the multiplier promises. Turning it on **lowers**
+the average by nearly two frames and **raises** the worst stretches by five, and it takes the card off its
+memory ceiling. If you bought frame generation for the number in the top corner, turn it off. If you
+bought it for the dips, leave it at 2x and do not go higher.
 
 ## 5. The refusal storm (why a tiny stream budget backfires)
 
@@ -290,16 +306,46 @@ One run, ten minutes, the same route. Note these four numbers before and after:
 The first under 93%, the third under a few thousand, and the fourth at zero is the goal. Frame time
 moving a little one way or the other is noise compared to not crashing.
 
-## 11. What is measured, and what is guessed
+## 11. What the runs actually showed
 
-Measured on an RTX 3070 8 GB, Windows 10, 32 GB RAM, larp v1.3.0:
+Everything here is from one machine - RTX 3070 8 GB, Windows 10, 32 GB RAM, larp v1.3.0 - and every row
+is a session kept in `runs\` with its own chart and settings file. Routes differ, so compare rows within
+a group, not across groups.
+
+The crash runs, before the memory work:
 
 | Run | VRAM peak | Frame time | Result |
 |-----|-----------|------------|--------|
 | 1440p, full textures, FG 2x | 7225 of 7080 MB (102%) | 54 ms median | crashed |
 | 1440p, full textures, FG 5x | 7307 of 7125 MB (103%) | up to 149 ms | crashed, 7 fps dips |
 | 1080p, FG 2x, budget 2000 | 4968 of 7250 MB (69%) | 42 ms median | survived, textures popped |
-| 1440p, budget 2500 | pool pinned at 2500 MB | 9 million refusals a minute | texture pop, stutter |
+
+The refusal storm, which is a memory finding rather than a crash one:
+
+| Run | Budget | Refusals | What it looked like |
+|-----|--------|----------|---------------------|
+| 1440p, budget 2500 | pinned at 2500 MB | 5 to 19 million a minute | textures appearing only up close, stutter |
+
+The two runs that set the ceiling on this card, both 1080p, DLSS balanced, shadows and particles low:
+
+| Run | Frame generation | fps median | 1% low | draws | VRAM peak | card busy |
+|-----|------------------|-----------|--------|-------|-----------|-----------|
+| `20261211T0152` | off | 20.6 | 11.9 | 6540 | 109% | 96% |
+| `20261211T0209` | 2x | 18.8 | 16.8 | 6249 | 90% | 89% |
+
+What those two rows say, in order of how much they matter:
+
+- **The card is the ceiling, not a setting.** 96% busy and 6,540 draws per frame at 20 fps means the time
+  is spent drawing the title's own frame. Nothing in the layer, and no memory setting, moves that number
+  much. The honest expectation on 8 GB is the low-to-mid twenties.
+- **Draw calls, not pixels, are what the dips are made of.** Every slow frame in every session had more
+  draws than the median: 6,500 to 7,100 in traffic and among buildings, against 4,800 in open road. The
+  quality rows in section 7 are the only lever that touches draws, which is why they are there.
+- **Frame generation trades average for consistency.** See section 4. It is worth having for the low, not
+  for the top number, and only at 2x.
+- **Texture detail does nothing for frame rate.** It is memory, and on this card it is the difference
+  between running at 109% of budget and running at 90%, which is the difference between spikes and none.
+- **`stream_budget` below what the world wants costs more than it saves.** Section 5.
 
 Every row in section 3 other than the 8 GB ones is a starting point from those measurements and from the
 setting descriptions, not a benchmark. Treat it as a place to start, and let the log decide.
